@@ -338,8 +338,8 @@ function parseModelFile(filePath: string, fileName: string): ParsedModelSchema |
   if (interfaceMatch?.[2]) {
     const interfaceBody = interfaceMatch[2]
 
-    // 간단한 필드 파싱: fieldName?: Type;
-    const simpleFieldRegex = /^\s+(\w+)(\?)?:\s*([^;]+);/gm
+    // 간단한 필드 파싱: [readonly] fieldName?: Type;
+    const simpleFieldRegex = /^\s+(?:readonly\s+)?(\w+)(\?)?:\s*([^;]+);/gm
     let sfm
     while ((sfm = simpleFieldRegex.exec(interfaceBody)) !== null) {
       const name = sfm[1]
