@@ -34,7 +34,7 @@ function parseApiFile(filePath: string, fileName: string): ParsedEndpoint[] {
   // JS: methodRaw() { return __awaiter(...) } - 타입 정보 없음
   // 멀티라인 JSDoc 지원: /** ... */ 전체를 캡처한 후 마지막 줄에서 summary 추출
   // 중첩된 제네릭 타입 지원: Array<Type> 형태를 올바르게 캡처
-  const rawMethodRegexTS = /\/\*\*([\s\S]*?)\*\/\s*\n\s*async\s+(\w+)Raw\([^)]*\):\s*Promise<runtime\.ApiResponse<((?:[^<>]|<[^>]*>)+)>>/g
+  const rawMethodRegexTS = /\/\*\*([\s\S]*?)\*\/\s*\n\s*async\s+(\w+)Raw\([^)]*\):\s*Promise<runtime\.ApiResponse<((?:[^<>]|<(?:[^<>]|<[^>]*>)*>)+)>>/g
   const rawMethodRegexJS = /\/\*\*([\s\S]*?)\*\/\s*\n\s*(\w+)Raw\s*\([^)]*\)\s*\{/g
 
   // 각 Raw 메서드의 본문에서 path, method 추출

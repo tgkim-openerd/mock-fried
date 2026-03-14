@@ -138,8 +138,12 @@ async function handleNotImplemented(c: any, cache: typeof cacheManager.specMode)
     }
   }
 
-  const successResponse
-    = responses?.['200'] || responses?.['201'] || Object.values(responses || {})[0]
+  // POST/PUT 요청은 201을 우선 선택, 그 외는 200 우선
+  const httpMethod = (c.request?.method || 'GET').toUpperCase()
+  const prefer201 = httpMethod === 'POST' || httpMethod === 'PUT'
+  const successResponse = prefer201
+    ? (responses?.['201'] || responses?.['200'] || Object.values(responses || {})[0])
+    : (responses?.['200'] || responses?.['201'] || Object.values(responses || {})[0])
   const content = successResponse?.content
   const jsonContent = content?.['application/json']
 
@@ -175,8 +179,11 @@ async function handleNotImplemented(c: any, cache: typeof cacheManager.specMode)
     }
   }
 
+  // POST/PUT에서 201 응답이 있으면 201 반환
+  const statusCode = (prefer201 && responses?.['201']) ? 201 : 200
+
   return {
-    statusCode: 200,
+    statusCode,
     body: mockData,
     meta: { operationId },
   }

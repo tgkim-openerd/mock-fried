@@ -67,12 +67,13 @@ export default defineNuxtPlugin(() => {
   ): Promise<T> => {
     const url = `${prefix}/rpc/${service}/${method}`
 
-    const response = await $fetch<{ data: T }>(url, {
+    const response = await $fetch<Record<string, unknown>>(url, {
       method: 'POST',
       body: params,
     })
 
-    return response.data
+    // RPC 응답에서 data 필드 추출, 없으면 전체 응답 반환
+    return (response?.data ?? response) as T
   }
 
   // 스키마 캐시

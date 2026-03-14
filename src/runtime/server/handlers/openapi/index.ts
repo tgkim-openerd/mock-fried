@@ -24,7 +24,26 @@ export function clearOpenApiCache(): void {
 /**
  * OpenAPI Mock 핸들러
  */
+/**
+ * CORS 헤더 설정
+ */
+function setCorsHeaders(event: Parameters<Parameters<typeof defineEventHandler>[0]>[0]): void {
+  event.node.res.setHeader('Access-Control-Allow-Origin', '*')
+  event.node.res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD')
+  event.node.res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With')
+  event.node.res.setHeader('Access-Control-Max-Age', '86400')
+}
+
 export default defineEventHandler(async (event) => {
+  // CORS 헤더 설정
+  setCorsHeaders(event)
+
+  // OPTIONS preflight 요청 처리
+  if (event.method === 'OPTIONS') {
+    event.node.res.statusCode = 204
+    return null
+  }
+
   const config = useRuntimeConfig(event)
   const mockConfig = config.mock as
     | {

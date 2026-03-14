@@ -93,6 +93,14 @@ export function generateMockFromSchema(
 
   const schemaType = schema.type as string | undefined
 
+  // nullable 처리: 일정 확률로 null 반환
+  if (schema.nullable === true) {
+    const nullRandom = seededRandom(seed + 7777)
+    if (nullRandom() < 0.3) {
+      return null
+    }
+  }
+
   // example이 있으면 우선 사용
   if (schema.example !== undefined) {
     return schema.example
@@ -106,13 +114,39 @@ export function generateMockFromSchema(
   // oneOf, anyOf, allOf 처리 (type과 함께 사용될 수 있으므로 먼저 체크)
   if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
     const index = Math.floor(random() * schema.oneOf.length)
-    return generateMockFromSchema(
-      schema.oneOf[index] as Record<string, unknown>,
+    const selectedSchema = schema.oneOf[index] as Record<string, unknown>
+
+    // discriminator 지원: 선택된 스키마에 discriminator 필드값 주입
+    const discriminator = schema.discriminator as { propertyName?: string, mapping?: Record<string, string> } | undefined
+    const result = generateMockFromSchema(
+      selectedSchema,
       seed,
       context,
       depth + 1,
       `${debugPath}->oneOf[${index}]`,
     )
+
+    if (discriminator?.propertyName && typeof result === 'object' && result !== null) {
+      const resultObj = result as Record<string, unknown>
+      // mapping에서 값 찾기 또는 $ref에서 타입명 추출
+      if (discriminator.mapping) {
+        for (const [value, ref] of Object.entries(discriminator.mapping)) {
+          const refName = typeof ref === 'string' ? ref.split('/').pop() : ''
+          const selectedRefName = (selectedSchema.$ref as string)?.split('/').pop()
+          if (refName === selectedRefName || ref === selectedSchema.$ref) {
+            resultObj[discriminator.propertyName] = value
+            break
+          }
+        }
+      }
+      // mapping이 없으면 $ref에서 타입명 사용
+      if (!resultObj[discriminator.propertyName] && selectedSchema.$ref) {
+        resultObj[discriminator.propertyName] = (selectedSchema.$ref as string).split('/').pop()
+      }
+      return resultObj
+    }
+
+    return result
   }
   if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
     const index = Math.floor(random() * schema.anyOf.length)
@@ -174,15 +208,48 @@ export function generateMockFromSchema(
       if (format === 'password') {
         return '********'
       }
-      return `mock_string_${Math.floor(random() * 1000)}`
+      // minLength/maxLength 제약 처리
+      const minLen = schema.minLength as number | undefined
+      const maxLen = schema.maxLength as number | undefined
+      const baseStr = `mock_string_${Math.floor(random() * 1000)}`
+      if (minLen !== undefined || maxLen !== undefined) {
+        const targetLen = minLen ?? Math.min(baseStr.length, maxLen ?? baseStr.length)
+        const effectiveMax = maxLen ?? Math.max(targetLen, baseStr.length)
+        let result = baseStr
+        // 길이가 부족하면 패딩
+        while (result.length < targetLen) {
+          result += '_' + Math.floor(random() * 1000)
+        }
+        // 길이 초과 시 자르기
+        if (result.length > effectiveMax) {
+          result = result.slice(0, effectiveMax)
+        }
+        return result
+      }
+      return baseStr
     }
 
     case 'integer':
     case 'number': {
-      const min = (schema.minimum as number) ?? 0
-      const max = (schema.maximum as number) ?? 1000
-      const value = min + random() * (max - min)
-      return schemaType === 'integer' ? Math.floor(value) : Math.round(value * 100) / 100
+      let min = (schema.minimum as number) ?? 0
+      let max = (schema.maximum as number) ?? 1000
+      // exclusiveMinimum/exclusiveMaximum 처리
+      if (schema.exclusiveMinimum === true || typeof schema.exclusiveMinimum === 'number') {
+        min = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + (schemaType === 'integer' ? 1 : 0.01) : min + (schemaType === 'integer' ? 1 : 0.01)
+      }
+      if (schema.exclusiveMaximum === true || typeof schema.exclusiveMaximum === 'number') {
+        max = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum - (schemaType === 'integer' ? 1 : 0.01) : max - (schemaType === 'integer' ? 1 : 0.01)
+      }
+      let value = min + random() * (max - min)
+      value = schemaType === 'integer' ? Math.floor(value) : Math.round(value * 100) / 100
+      // multipleOf 처리
+      const multipleOf = schema.multipleOf as number | undefined
+      if (multipleOf && multipleOf > 0) {
+        value = Math.round(value / multipleOf) * multipleOf
+        if (value < min) value += multipleOf
+        if (value > max) value -= multipleOf
+      }
+      return value
     }
 
     case 'boolean':
@@ -211,6 +278,10 @@ export function generateMockFromSchema(
         const required = (schema.required as string[]) ?? []
         let propSeed = seed
         for (const [propName, propSchema] of Object.entries(properties)) {
+          // writeOnly 필드는 응답에서 제외 (클라이언트→서버 전용)
+          if (propSchema.writeOnly === true) {
+            continue
+          }
           // required가 아닌 필드도 대부분 포함 (80% 확률)
           if (!required.includes(propName) && random() < 0.2) {
             continue

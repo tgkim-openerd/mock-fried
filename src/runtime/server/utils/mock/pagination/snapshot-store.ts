@@ -26,6 +26,8 @@ export interface SnapshotStoreOptions {
   config?: PaginationConfig
   idConfig?: MockIdConfig
   idGenerator?: IdGenerator
+  /** 스냅샷 최대 개수 (기본: 1000) */
+  maxSnapshots?: number
 }
 
 /**
@@ -36,6 +38,7 @@ export class SnapshotStore {
   private config: Required<PaginationConfig>
   private idGenerator: IdGenerator
   private cleanupInterval: ReturnType<typeof setInterval> | null = null
+  private maxSnapshots: number
 
   constructor(options?: SnapshotStoreOptions)
   /** @deprecated Use options object instead */
@@ -45,10 +48,13 @@ export class SnapshotStore {
     let config: PaginationConfig | undefined
     let idGenerator: IdGenerator | undefined
 
+    let maxSnapshots = 1000
+
     if (configOrOptions && 'idGenerator' in configOrOptions) {
       // 새 옵션 객체 방식
       config = configOrOptions.config
       idGenerator = configOrOptions.idGenerator
+      maxSnapshots = configOrOptions.maxSnapshots ?? 1000
       if (!idGenerator && configOrOptions.idConfig) {
         idGenerator = new DefaultIdGenerator(configOrOptions.idConfig)
       }
@@ -63,6 +69,7 @@ export class SnapshotStore {
 
     this.config = { ...DEFAULT_PAGINATION_CONFIG, ...config }
     this.idGenerator = idGenerator ?? new DefaultIdGenerator(DEFAULT_ID_CONFIG)
+    this.maxSnapshots = maxSnapshots
 
     // 주기적 정리 (5분마다)
     if (typeof setInterval !== 'undefined') {
@@ -144,6 +151,10 @@ export class SnapshotStore {
     }
 
     if (shouldCache) {
+      // 최대 크기 초과 시 가장 오래된 스냅샷 제거 (LRU)
+      if (this.snapshots.size >= this.maxSnapshots) {
+        this.evictOldest()
+      }
       this.snapshots.set(key, snapshot)
     }
 
@@ -161,6 +172,25 @@ export class SnapshotStore {
       }
     }
     return undefined
+  }
+
+  /**
+   * 가장 오래된 스냅샷 제거 (LRU 방식)
+   */
+  private evictOldest(): void {
+    let oldestKey: string | null = null
+    let oldestTime = Infinity
+
+    for (const [key, snapshot] of this.snapshots) {
+      if (snapshot.accessedAt < oldestTime) {
+        oldestTime = snapshot.accessedAt
+        oldestKey = key
+      }
+    }
+
+    if (oldestKey) {
+      this.snapshots.delete(oldestKey)
+    }
   }
 
   /**

@@ -308,6 +308,74 @@ describe('Client Parser - Response Type Analysis', () => {
   })
 })
 
+/* eslint-disable regexp/no-super-linear-backtracking, regexp/no-unused-capturing-group */
+describe('Client Parser - Readonly Field Parsing', () => {
+  // 실제 client-parser.ts의 simpleFieldRegex와 동일한 패턴 테스트
+  const simpleFieldRegex = /^\s+(?:readonly\s+)?(\w+)(\?)?:\s*([^;]+);/gm
+
+  it('should match readonly fields in interface', () => {
+    const interfaceBody = `
+    readonly id: string;
+    readonly createdAt: string;
+    title?: string;
+    readonly userId?: string;
+    `
+    simpleFieldRegex.lastIndex = 0
+    const fields: { name: string, optional: boolean, type: string }[] = []
+    let match
+    while ((match = simpleFieldRegex.exec(interfaceBody)) !== null) {
+      fields.push({
+        name: match[1]!,
+        optional: match[2] === '?',
+        type: match[3]!.trim(),
+      })
+    }
+
+    expect(fields).toHaveLength(4)
+    expect(fields[0]).toEqual({ name: 'id', optional: false, type: 'string' })
+    expect(fields[1]).toEqual({ name: 'createdAt', optional: false, type: 'string' })
+    expect(fields[2]).toEqual({ name: 'title', optional: true, type: 'string' })
+    expect(fields[3]).toEqual({ name: 'userId', optional: true, type: 'string' })
+  })
+
+  it('should match readonly fields with complex types', () => {
+    const interfaceBody = `
+    readonly contentTypeStatusBadge: Array<ContentTypeBadge>;
+    readonly optionalTags?: Array<string>;
+    readonly resultCount?: number;
+    `
+    simpleFieldRegex.lastIndex = 0
+    const fields: { name: string, type: string }[] = []
+    let match
+    while ((match = simpleFieldRegex.exec(interfaceBody)) !== null) {
+      fields.push({ name: match[1]!, type: match[3]!.trim() })
+    }
+
+    expect(fields).toHaveLength(3)
+    expect(fields[0]).toEqual({ name: 'contentTypeStatusBadge', type: 'Array<ContentTypeBadge>' })
+    expect(fields[1]).toEqual({ name: 'optionalTags', type: 'Array<string>' })
+    expect(fields[2]).toEqual({ name: 'resultCount', type: 'number' })
+  })
+
+  it('should match mixed readonly and non-readonly fields', () => {
+    const interfaceBody = `
+    readonly id: string;
+    name: string;
+    readonly email?: string;
+    age?: number;
+    `
+    simpleFieldRegex.lastIndex = 0
+    const names: string[] = []
+    let match
+    while ((match = simpleFieldRegex.exec(interfaceBody)) !== null) {
+      names.push(match[1]!)
+    }
+
+    expect(names).toEqual(['id', 'name', 'email', 'age'])
+  })
+})
+/* eslint-enable regexp/no-super-linear-backtracking, regexp/no-unused-capturing-group */
+
 describe('Client Parser - Real World Patterns', () => {
   it('should parse BeforeAfterPostsApi pattern', () => {
     // 실제 외부 프로젝트에서 가져온 패턴

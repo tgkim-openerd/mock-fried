@@ -53,6 +53,51 @@ export function generateMockValueForProtoField(
 }
 
 /**
+ * Well-known types 처리
+ * Google protobuf well-known types에 대한 Mock 값 생성
+ */
+function generateWellKnownType(typeName: string, seed: number): unknown | undefined {
+  const shortName = typeName.split('.').pop()
+
+  switch (shortName) {
+    case 'Timestamp':
+      return { seconds: Math.floor(Date.now() / 1000) + seed, nanos: 0 }
+    case 'Duration':
+      return { seconds: seed * 60, nanos: 0 }
+    case 'Empty':
+      return {}
+    case 'Any': {
+      return { '@type': 'type.googleapis.com/google.protobuf.StringValue', 'value': `any_value_${seed}` }
+    }
+    case 'Struct':
+      return { fields: { key1: { stringValue: `value_${seed}` } } }
+    case 'Value':
+      return { stringValue: `value_${seed}` }
+    case 'ListValue':
+      return { values: [{ stringValue: `item_${seed}` }] }
+    case 'FieldMask':
+      return { paths: ['field1', 'field2'] }
+    case 'BoolValue':
+      return { value: seed % 2 === 0 }
+    case 'StringValue':
+      return { value: `string_${seed}` }
+    case 'BytesValue':
+      return { value: Buffer.from(`bytes_${seed}`).toString('base64') }
+    case 'Int32Value':
+    case 'UInt32Value':
+      return { value: seed * 10 }
+    case 'Int64Value':
+    case 'UInt64Value':
+      return { value: String(seed * 1000) }
+    case 'FloatValue':
+    case 'DoubleValue':
+      return { value: Math.round(seed * 3.14 * 100) / 100 }
+    default:
+      return undefined
+  }
+}
+
+/**
  * 재귀 생성 옵션
  */
 export interface MockGenerationOptions {
@@ -103,8 +148,36 @@ export function generateMockMessage(
   // proto-loader가 로드한 타입 정의에서 필드 정보 추출
   const fields = (messageType as { fields?: Record<string, unknown> }).fields || {}
 
+  // oneof 그룹 정보: 각 그룹에서 하나의 필드만 선택
+  const oneofGroups = (messageType as { oneofGroups?: Record<number, string[]> }).oneofGroups
+  const selectedOneofFields = new Set<string>()
+  const skippedOneofFields = new Set<string>()
+
+  if (oneofGroups) {
+    const rng = seededRandom(seed + 9999)
+    for (const fieldNames of Object.values(oneofGroups)) {
+      if (Array.isArray(fieldNames) && fieldNames.length > 0) {
+        // seed 기반으로 하나만 선택
+        const selectedIndex = Math.floor(rng() * fieldNames.length)
+        fieldNames.forEach((name, i) => {
+          if (i === selectedIndex) {
+            selectedOneofFields.add(name)
+          }
+          else {
+            skippedOneofFields.add(name)
+          }
+        })
+      }
+    }
+  }
+
   let currentSeed = seed
   for (const [fieldName, fieldDef] of Object.entries(fields)) {
+    // oneof 그룹에서 선택되지 않은 필드는 스킵
+    if (skippedOneofFields.has(fieldName)) {
+      currentSeed++
+      continue
+    }
     const field = fieldDef as {
       type?: string
       rule?: string
@@ -114,6 +187,20 @@ export function generateMockMessage(
     }
 
     let value: unknown
+
+    // Well-known types 처리
+    if (field.typeName && field.typeName.startsWith('google.protobuf.')) {
+      value = generateWellKnownType(field.typeName, currentSeed)
+      if (value !== undefined) {
+        // repeated well-known type
+        if (field.rule === 'repeated') {
+          value = [value]
+        }
+        result[fieldName] = value
+        currentSeed++
+        continue
+      }
+    }
 
     // 중첩 메시지 타입 처리
     if (field.resolvedType && typeof field.resolvedType === 'object') {

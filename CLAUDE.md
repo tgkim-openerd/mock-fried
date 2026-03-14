@@ -310,6 +310,14 @@ npm install mock-fried@1.0.4
 - Client Package / Spec File 모드
 - Generic 타입, JSON 키 매핑
 - **Swagger 2.0 지원** (자동 OpenAPI 3.0 변환)
+- **nullable 필드 처리** (30% 확률 null 생성)
+- **discriminator 지원** (oneOf with discriminator)
+- **readOnly/writeOnly 속성** (writeOnly 필드 응답 제외)
+- **문자열/숫자 제약조건** (minLength, maxLength, multipleOf, exclusiveMin/Max)
+- **CORS 헤더** (OPTIONS preflight 포함)
+- **POST/PUT → 201 Created** 우선 선택
+- **readonly 필드 파싱** (Client Package Mode)
+- **중첩 Generic 타입** (`Array<Array<T>>`)
 
 ### Protobuf RPC Mock (✅ Production Ready)
 
@@ -317,6 +325,8 @@ npm install mock-fried@1.0.4
 - Page/Cursor 페이지네이션 (자동 감지)
 - Deterministic 데이터 생성
 - repeated 필드 자동 감지
+- **oneof 필드 시맨틱** (그룹 내 단일 필드 선택)
+- **Well-known types** (Timestamp, Duration, Any, Struct, Empty 등)
 
 ## Cursor Pagination 설정
 
@@ -376,7 +386,23 @@ Proto RPC에서는 request body에서 파라미터를 추출합니다:
 ### Proto RPC 확장
 
 - [ ] Server streaming 지원
-- [ ] Well-known types (Timestamp, Duration 등)
+- [x] Well-known types (Timestamp, Duration 등) — v1.5.x에서 기본 지원 추가
+- [x] oneof 필드 시맨틱 지원 — v1.5.x에서 그룹 내 단일 필드 선택 구현
+
+### OpenAPI 확장
+
+- [x] nullable 필드 처리 — v1.5.x에서 30% 확률 null 생성
+- [x] discriminator 지원 (oneOf with discriminator) — v1.5.x
+- [x] readOnly/writeOnly 속성 처리 — v1.5.x (writeOnly 필드 응답 제외)
+- [x] minLength/maxLength 문자열 제약 — v1.5.x
+- [x] multipleOf, exclusiveMin/Max 수치 제약 — v1.5.x
+- [x] CORS 헤더 자동 설정 (OPTIONS preflight 포함) — v1.5.x
+- [x] POST/PUT 요청 시 201 Created 우선 선택 — v1.5.x
+
+### Client Parser 개선
+
+- [x] readonly 필드 파싱 지원 — v1.5.x
+- [x] 중첩 Generic 타입 파싱 (`Array<Array<T>>`) — v1.5.x
 
 ### 기타
 
@@ -425,6 +451,22 @@ Proto RPC에서는 request body에서 파라미터를 추출합니다:
 - `swagger2openapi`로 Swagger 2.0 → OpenAPI 3.0 자동 변환
 - `spec-loader.ts` 유틸리티로 버전 감지 및 통합 처리
 - `/__schema` 응답에 `_meta.specVersion` 필드 추가 (`swagger2` | `openapi3`)
+
+### v1.5.x - readonly 필드 Mock 생성 실패 수정
+
+**문제**: Client Package Mode에서 openapi-generator가 생성한 `readonly` 필드가 Mock 데이터에서 `undefined`로 생성됨
+**원인**: `client-parser.ts`의 interface 필드 파싱 정규식이 `readonly` 키워드를 인식하지 못함
+**해결**: `simpleFieldRegex`에 `(?:readonly\s+)?` 패턴 추가
+
+### v1.5.x - hash 함수 비트연산 오류 수정
+
+**문제**: `shared.ts`의 `hashString()` 함수에서 `hash & hash` 연산이 32비트 변환 의도와 다르게 동작
+**해결**: `hash | 0`으로 변경하여 올바른 32비트 정수 변환
+
+### v1.5.x - Snapshot Store 메모리 관리 추가
+
+**문제**: 스냅샷 저장소에 최대 크기 제한이 없어 메모리 누수 위험
+**해결**: `maxSnapshots` 옵션 추가 (기본: 1000), LRU 방식으로 오래된 스냅샷 자동 제거
 
 ## 코드 스타일
 
