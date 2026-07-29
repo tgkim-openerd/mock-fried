@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/tgkim-openerd/mock-fried/compare/v1.5.0...v1.5.1) (2026-07-29)
+
+
+### Bug Fixes
+
+* Nuxt 4.3 에서 nitro:config 훅 타입 해석 실패 수정 ([fe19ea2](https://github.com/tgkim-openerd/mock-fried/commit/fe19ea2bede560e403ef5e454960a1db2202fb00))
+* Nuxt 4.3 에서 nitro:config 훅 타입 해석 실패 수정 ([75c4dc9](https://github.com/tgkim-openerd/mock-fried/commit/75c4dc96dfb369bce888c51e2a361bc16fb313d5))
+
 ## [1.5.0](https://github.com/TaeGyumKim/mock-fried/compare/v1.4.1...v1.5.0) (2026-01-15)
 
 
