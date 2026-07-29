@@ -213,7 +213,17 @@ export default defineNuxtModule<MockModuleOptions>({
 
     // Nitro 번들링 설정: 문제 패키지들을 external로 처리
     // async-function ESM export condition 이슈로 인해 번들링 시 실패하는 패키지들
-    nuxt.hook('nitro:config', (nitroConfig) => {
+    //
+    // 'nitro:config' 훅 타입 선언 위치는 Nuxt 3(@nuxt/schema)과
+    // Nuxt 4.3+(@nuxt/nitro-server)이 서로 다르다. 어느 한쪽을 import 하면
+    // 다른 버전 consumer 의 타입 체크가 깨지므로, 실제로 사용하는 필드만
+    // 로컬로 선언해 두 버전 모두 지원한다.
+    const hookNitroConfig = nuxt.hook as unknown as (
+      name: 'nitro:config',
+      callback: (nitroConfig: { externals?: { external?: string[] } }) => void,
+    ) => void
+
+    hookNitroConfig('nitro:config', (nitroConfig) => {
       // Spec File Mode 사용 시에만 external 설정 추가
       if (openapiPath) {
         nitroConfig.externals = nitroConfig.externals || {}
